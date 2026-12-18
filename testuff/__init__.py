@@ -1,1 +1,35 @@
 from .client import TestuffClient
+from .models import (
+    Test,
+    Run,
+    Defect,
+    Requirement,
+    Suite,
+    Lab,
+    LabSummary,
+    Tester,
+    Attachment,
+    Label,
+    Step,
+    Project,
+    User,
+    Branch,
+)
+
+__all__ = [
+    "TestuffClient",
+    "Test",
+    "Run",
+    "Defect",
+    "Requirement",
+    "Suite",
+    "Lab",
+    "LabSummary",
+    "Tester",
+    "Attachment",
+    "Label",
+    "Step",
+    "Project",
+    "User",
+    "Branch",
+]

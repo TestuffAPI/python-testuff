@@ -23,19 +23,33 @@ Access the full documentation for all endpoints, schema and advanced usage.<br>
 <h2>Authentication & Endpoints</h2>
 <ul>
   <li><strong>HTTP Basic Auth:</strong> Every request uses your Testuff email and password.</li>
-  <li><strong>API Base URL:</strong> <code>https://serviceX.testuff.com/api/v0/</code> (replace X with your company’s number)</li>
+  <li><strong>API Base URL:</strong> <code>https://serviceX.testuff.com/api/v0/</code> (replace X with your company&#39;s number)</li>
   <li><strong>SSL/HTTPS:</strong> All traffic is encrypted.</li>
-  <li><strong>Response Format:</strong> Default is JSON; set <code>format=xml</code> or <code>format=yaml</code> as needed.</li>
+  <li><strong>Response Format:</strong> JSON - all the requests send JSON and all the responses are JSON.</li>
 </ul>
 
 <h2>Code Examples</h2>
+<h3>Python SDK</h3>
+<pre>
+<code class="language-python">
+from testuff.client import TestuffClient
+from testuff.models import Test
+
+client = TestuffClient(email="your@email.com", password="your_password",
+                        base_url="https://serviceX.testuff.com")
+
+for test in client.get(Test, branch="b1234567890"):
+    print(test.id, test.summary, test.status)
+</code>
+</pre>
+
 <h3>Python</h3>
 <pre>
 <code class="language-python">
 import requests
 BASE_URL = "https://serviceX.testuff.com/api/v0"
 AUTH = ("your@email.com", "your_password")
-resp = requests.get(f"{BASE_URL}/projects", auth=AUTH)
+resp = requests.get(f"{BASE_URL}/test/", auth=AUTH, headers={"Accept": "application/json"})
 print(resp.json())
 </code>
 </pre>
@@ -47,7 +61,7 @@ const axios = require('axios');
 const BASE_URL = 'https://serviceX.testuff.com/api/v0';
 const auth = { username: 'your@email.com', password: 'your_password' };
 
-axios.get(`${BASE_URL}/projects`, { auth })
+axios.get(`${BASE_URL}/test/`, { auth, headers: { Accept: 'application/json' } })
   .then(res => console.log(res.data));
 </code>
 </pre>
@@ -56,7 +70,8 @@ axios.get(`${BASE_URL}/projects`, { auth })
 <pre>
 <code>
 curl -u 'your@email.com:your_password' \
-  'https://serviceX.testuff.com/api/v0/projects'
+  -H "Accept: application/json" \
+  'https://serviceX.testuff.com/api/v0/test/'
 </code>
 </pre>
 

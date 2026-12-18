@@ -1,56 +1,98 @@
-import dataclasses
-from dataclasses import dataclass
+"""
+Models of the Testuff API.
+
+The names of the fields are the names of the fields of the API (as they are
+documented in the API help page), so the models can be used to send and to
+receive data without any conversion.
+"""
+
+from dataclasses import dataclass, MISSING
 from typing import Optional, List, Dict, Union, Any, get_origin, get_args
 
+
 class BaseModel:
+    """
+    Base class of all the models of the API.
+
+    ALLOWED_PARAMS - the query parameters that are accepted by the endpoint of
+                     the model (they are used to filter the results)
+    FIELDS_READ_ONLY - the fields that are calculated by the server and cannot
+                       be set
+    _field_mapping - the mapping between the name of the field of the model
+                     and the name of the field in the API
+    """
+
     ALLOWED_PARAMS: List[str] = []
     FIELDS_READ_ONLY: List[str] = []
-    _field_mapping = {}
+    _field_mapping: Dict[str, str] = {}
+
+    @classmethod
+    def api_field_name(cls, name: str) -> str:
+        """The name of the field in the API."""
+        return cls._field_mapping.get(name, name)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]):
+        """
+        Creates the object from a dictionary that was received from the API.
+        """
+        if not isinstance(data, dict):
+            return cls()
         field_values = {}
-        for field, field_type in cls.__annotations__.items():
-            json_key = cls._field_mapping.get(field, field)
+        for name, field_type in cls.__annotations__.items():
+            json_key = cls.api_field_name(name)
+            if json_key not in data:
+                # the field was not sent by the server, keep its default value
+                field_values[name] = cls._default_value(name)
+                continue
             value = data.get(json_key)
 
             origin = get_origin(field_type)
             args = get_args(field_type)
 
             if origin is Union and type(None) in args:
+                # the field is optional
                 non_none_args = [arg for arg in args if arg is not type(None)]
                 if len(non_none_args) == 1:
-                    inner_type = non_none_args[0]
-                    inner_origin = get_origin(inner_type)
-                    inner_args = get_args(inner_type)
-
-                    if inner_origin in (list, List):
-                        list_inner_type = inner_args[0]
-                        if value is not None and isinstance(value, list):
-                            # ONLY call from_dict if inner type is not 'dict'
-                            if list_inner_type is dict:
-                                # Keep list of dict as is
-                                pass
-                            elif hasattr(list_inner_type, "from_dict"):
-                                value = [list_inner_type.from_dict(item) for item in value]
-                    elif hasattr(inner_type, "from_dict") and value is not None:
-                        value = inner_type.from_dict(value)
-
+                    value = cls._convert_value(non_none_args[0], value)
             else:
-                if origin in (list, List):
-                    list_inner_type = args[0]
-                    if value is not None and isinstance(value, list):
-                        if list_inner_type is dict:
-                            # Keep list of dict as is
-                            pass
-                        elif hasattr(list_inner_type, "from_dict"):
-                            value = [list_inner_type.from_dict(item) for item in value]
+                value = cls._convert_value(field_type, value)
 
-                elif hasattr(field_type, "from_dict") and value is not None:
-                    value = field_type.from_dict(value)
-
-            field_values[field] = value
+            field_values[name] = value
         return cls(**field_values)
+
+    @classmethod
+    def _default_value(cls, name):
+        """The default value of the field."""
+        field = getattr(cls, "__dataclass_fields__", {}).get(name)
+        if field is None:
+            return None
+        if field.default is not MISSING:
+            return field.default
+        if field.default_factory is not MISSING:
+            return field.default_factory()
+        return None
+
+    @classmethod
+    def _convert_value(cls, field_type, value):
+        """Converts a value that was received from the API to its python type."""
+        origin = get_origin(field_type)
+        args = get_args(field_type)
+
+        if origin in (list, List):
+            if not isinstance(value, list):
+                return value
+            item_type = args[0] if args else None
+            if item_type is None or item_type is dict:
+                return value
+            if hasattr(item_type, "from_dict"):
+                return [item_type.from_dict(item) for item in value]
+            return value
+
+        if hasattr(field_type, "from_dict") and value is not None:
+            return field_type.from_dict(value)
+
+        return value
 
     @classmethod
     def print_help(cls):
@@ -83,307 +125,367 @@ class BaseModel:
 
 
 @dataclass
-class Test(BaseModel):
-    __test__ = False
+class Attachment(BaseModel):
+    """A file that is attached to a test, a task, a defect or a requirement."""
+    id: Optional[str] = None
+    filename: Optional[str] = None
+    name: Optional[str] = None
+    url: Optional[str] = None
+    mime_type: Optional[str] = None
+    step: Optional[int] = None
 
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]):
+        obj = super().from_dict(data)
+        # the API documents the name of the file as "name", the server sends it
+        # as "filename"
+        if not obj.name:
+            obj.name = obj.filename
+        return obj
+
+
+@dataclass
+class Label(BaseModel):
+    """A label of a project."""
+    id: Optional[str] = None
+    name: Optional[str] = None
+
+
+@dataclass
+class Step(BaseModel):
+    """A step of a test or of a task."""
+    id: Optional[str] = None
+    description: Optional[str] = None
+    expected: Optional[str] = None
+    position: Optional[int] = None
+    test_id: Optional[str] = None
+
+
+@dataclass
+class Tester(BaseModel):
+    """The statistics of a tester in the summary of a lab."""
+    id: Optional[str] = None
+    name: Optional[str] = None
+    passed: Optional[float] = None
+    failed: Optional[float] = None
+    blocked: Optional[float] = None
+    not_run: Optional[float] = None
+    defects: Optional[float] = None
+    actual: Optional[float] = None
+    comments: Optional[float] = None
+    days: Optional[float] = None
+    prediction: Optional[float] = None
+
+
+@dataclass
+class Test(BaseModel):
+    """A test of a suite."""
     # Mandatory: no default
     suite_id: str
     summary: str
     # Optional: with default
     id: Optional[str] = None
+    preconditions: Optional[str] = None
+    steps: Optional[List[Step]] = None
     automation_id: Optional[str] = None
-    version: Optional[int] = 0
+    dependent_on_test_id: Optional[str] = None
+    estimated_time: Optional[str] = None
+    actual_time: Optional[str] = None
     priority: Optional[int] = 2
     softlink_of_test_id: Optional[str] = None
-    preconditions: Optional[str] = None
-    stage: Optional[str] = None
-    category: Optional[str] = None
-    steps: Optional[List[Dict[str, Any]]] = None  # Raw list of dicts with limited keys
-    attachments: Optional[List[Dict[str, Any]]] = None  # Raw list of dicts with limited keys
-    labels: Optional[List[str]] = None            # List of label names
-    # ReadOnly: with defauls 
+    status: Optional[str] = None
+    test_category: Optional[str] = None
+    labels: Optional[List[Label]] = None
+    attachments: Optional[List[Attachment]] = None
+    custom_fields: Optional[Dict[str, Any]] = None
+    rtl: Optional[bool] = None
+    # ReadOnly: with defaults
     suite_name: Optional[str] = None
     branch_id: Optional[str] = None
     project_id: Optional[str] = None
     comments: Optional[int] = 0
     last_run_status: Optional[str] = None
+    last_run_date: Optional[str] = None
+    last_actual_time: Optional[str] = None
+    last_run_user_id: Optional[str] = None
+    last_run_user_name: Optional[str] = None
+    numbering: Optional[int] = None
+    position_in_suite: Optional[int] = None
     create_date: Optional[str] = None
     create_user_id: Optional[str] = None
     create_user_name: Optional[str] = None
     update_date: Optional[str] = None
     update_user_id: Optional[str] = None
     update_user_name: Optional[str] = None
+    resource_uri: Optional[str] = None
 
     API_ENDPOINT = "test"
-    FIELDS_READ_ONLY = ['suite_name', 'branch_id', 'project_id', 'comments', 'last_run_status', 'create_date',
-                                'create_user_id', 'create_user_name', 'update_date' , 'update_user_id', 'update_user_name']
-    ALLOWED_PARAMS = ["id", "suite_id", "branch_id", "lab_id"]
     _field_mapping = {
-        "stage": "status",
-        "category": "test_category"
+        "custom_fields": "customFields",
     }
+    FIELDS_READ_ONLY = [
+        "suite_name", "branch_id", "project_id", "comments", "last_run_status", "last_run_date",
+        "last_actual_time", "last_run_user_id", "last_run_user_name", "numbering",
+        "position_in_suite", "create_date", "create_user_id", "create_user_name", "update_date",
+        "update_user_id", "update_user_name", "resource_uri",
+    ]
+    ALLOWED_PARAMS = [
+        "id", "suite", "branch", "req", "lab", "automation_id", "summary", "summary_contains",
+        "test_category", "test_category_contains", "priority", "last_run_status", "labels_name",
+        "create_date_gt", "update_date_gt", "update_user_id", "create_user_id",
+    ]
 
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]):
-        obj = super().from_dict(data)
-
-        # Process steps to list of dicts with selected keys
-        if obj.attachments:
-            obj.attachments = [
-                {k: attach.get(k) for k in ("filename", "url")}
-                for attach in obj.attachments
-            ]
-
-        # Process steps to list of dicts with selected keys
-        if obj.steps:
-            obj.steps = [
-                {k: step.get(k) for k in ("position", "description", "expected")}
-                for step in obj.steps
-            ]
-
-        # Process labels to list of names
-        labels_data = data.get("labels")
-        if labels_data and isinstance(labels_data, list):
-            obj.labels = [label.get("name") for label in labels_data]
-        else:
-            obj.labels = []
-
-        return obj
-
-@dataclass
-class Project(BaseModel):
-    # Mandatory: no default
-    id: int
-    name: str
-    # Optional: with default
-    description: Optional[str] = None
-    branchs: Optional[List[Dict[str, Any]]] = None 
-        
-    API_ENDPOINT = "project"
-    ALLOWED_PARAMS = ["name", "name_icontains"]
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]):
-        obj = super().from_dict(data)
-        # Process steps to list of dicts with selected keys
-        if obj.branchs:
-            obj.branchs = [
-                {k: branch.get(k) for k in ("id", "name")}
-                for branch in obj.branchs
-            ]
-        return obj
-        
-@dataclass
-class User(BaseModel):
-    # Mandatory: no default
-    id: int
-    name: str
-    email: str
-    # Optional: with default
-        
-    API_ENDPOINT = "user"
-    ALLOWED_PARAMS = ["name", "email"]
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]):
-        obj = super().from_dict(data)
-        return obj
-        
-@dataclass
-class Branch(BaseModel):
-    # Mandatory: no default
-    id: int
-    name: str
-    project_id: str
-    # Optional: with default
-    description: Optional[str] = None
-        
-    API_ENDPOINT = "branch"
-    ALLOWED_PARAMS = ["name", "project_id"]
-
-@dataclass
-class Suite(BaseModel):
-    id: int
-    name: str
-    branch_id: int
-    # Optional: with default
-    preconditions: Optional[str] = None
-    parent_id: Optional[str] = None
-
-    API_ENDPOINT = "suite"
-    ALLOWED_PARAMS = ["id", "name", "branch_id", "parent_id"]
 
 @dataclass
 class Run(BaseModel):
-    id: Optional[str]
-    test_id: Optional[str]
-    # Optional with defaults
-    status: Optional[str] = "not run"
-    automation: Optional[str] = "not run"
+    """A task - the execution of a test."""
+    # Mandatory: no default
+    test_id: str
+    user_id: str
+    status: str
+    # Optional: with default
+    id: Optional[str] = None
+    seconds: Optional[int] = None
     lab_id: Optional[str] = None
-    user_id: Optional[str] = None
-    steps: Optional[List[Dict[str, Any]]] = None  # Raw list of dicts with limited keys
-    attachments: Optional[List[Dict[str, Any]]] = None  # Raw list of dicts with limited keys
-    labels: Optional[List[str]] = None            # List of label names
-    # ReadOnly: with defauls 
-    summary: Optional[str] = None
-    priority: Optional[int] = 2
-    preconditions: Optional[str] = None
-    project_id: Optional[str] = None
-    branch_id: Optional[str] = None
-    user_name: Optional[str] = None
-    comment: Optional[int] = 0
-    automation_id: Optional[str] = None
+    lab_name: Optional[str] = None
     conf_name: Optional[str] = None
-    estimated_time: Optional[str] = None 
-    actual_time: Optional[str] = None 
-    product_version: Optional[str] = None 
-    test_category: Optional[str] = None 
+    split_configurations: Optional[bool] = None
+    steps_failed: Optional[str] = None
+    steps_passed: Optional[str] = None
+    steps_wontdo: Optional[str] = None
+    steps_blocked: Optional[str] = None
+    product_version: Optional[str] = None
+    priority: Optional[int] = 2
+    due_days: Optional[int] = None
+    comment: Optional[str] = None
+    due_date: Optional[str] = None
+    labels: Optional[List[Label]] = None
+    # ReadOnly: with defaults
+    summary: Optional[str] = None
+    preconditions: Optional[str] = None
     suite_name: Optional[str] = None
+    test_category: Optional[str] = None
+    estimated_time: Optional[str] = None
+    actual_time: Optional[str] = None
+    attachments: Optional[List[Attachment]] = None
+    steps: Optional[List[Step]] = None
+    custom_fields: Optional[Dict[str, Any]] = None
+    automation: Optional[bool] = None
+    automation_id: Optional[str] = None
+    branch_id: Optional[str] = None
+    project_id: Optional[str] = None
+    comments: Optional[int] = 0
+    create_date: Optional[str] = None
+    dependent_on_test_id: Optional[str] = None
+    lab: Optional[Dict[str, Any]] = None
+    position: Optional[int] = None
+    position_in_lab: Optional[int] = None
+    position_in_suite: Optional[int] = None
+    resource_uri: Optional[str] = None
+    rtl: Optional[bool] = None
     run_date: Optional[str] = None
-    numbering: Optional[str] = None
+    user: Optional[str] = None
+    user_name: Optional[str] = None
 
     API_ENDPOINT = "run"
-    FIELDS_READ_ONLY = ['priority', 'preconditions', 'project_id', 'branch_id', 'user_name', 'comment', 'automation_id', 'summary',
-                'conf_name', 'estimated_time', 'actual_time', 'product_version', 'test_category', 'suite_name', 'run_date', 'numbering']
-    ALLOWED_PARAMS = ["id", "summary", "summary_icontains", "project_id", "branch_id", "lab_id", "user_id", "test_id", "automation", "comments", "comments_gte", "status", "conf_name", "priority", "defects", "defects_gt", "run_date", "run_date_gt", "run_date_lt"]
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]):
-        obj = super().from_dict(data)
-        # Process steps to list of dicts with selected keys
-        if obj.attachments:
-            obj.attachments = [
-                {k: attach.get(k) for k in ("filename", "url")}
-                for attach in obj.attachments
-            ]
+    _field_mapping = {
+        "custom_fields": "customFields",
+    }
+    FIELDS_READ_ONLY = [
+        "summary", "preconditions", "suite_name", "test_category", "estimated_time", "actual_time",
+        "attachments", "steps", "automation", "automation_id", "branch_id", "project_id", "comments",
+        "create_date", "dependent_on_test_id", "lab", "position", "position_in_lab",
+        "position_in_suite", "resource_uri", "rtl", "run_date", "user", "user_name",
+    ]
+    ALLOWED_PARAMS = [
+        "id", "branch", "lab", "test", "lab_name", "lab_name_contains", "labels_name",
+        "comments_gte", "create_date", "create_date_gte", "create_date_lte", "run_date_gte",
+        "run_date_lte", "due_date_gt",
+    ]
 
-        # Process steps to list of dicts with selected keys
-        if obj.steps:
-            obj.steps = [
-                {k: step.get(k) for k in ("position", "description", "expected", "status", "comments")}
-                for step in obj.steps
-            ]
-
-        # Process labels to list of names
-        labels_data = data.get("labels")
-        if labels_data and isinstance(labels_data, list):
-            obj.labels = [label.get("name") for label in labels_data]
-        else:
-            obj.labels = []
-
-        return obj
 
 @dataclass
-class Lab(BaseModel):
-    id: int
-    name: str
-    branch_id: int
+class Defect(BaseModel):
+    """A defect that was reported."""
+    # Mandatory: no default
+    summary: str
     # Optional: with default
-    instructions: Optional[str] = None
-    notes: Optional[str] = None
-    parent_id: Optional[str] = None
-    due_date: Optional[str] = None
-    product_version: Optional[str] = None
-    labels: Optional[List[str]] = None            # List of label names
-    # ReadOnly: with defauls 
-    start_date: Optional[str] = None
+    id: Optional[str] = None
+    description: Optional[str] = None
+    branch_id: Optional[str] = None
+    user_id: Optional[str] = None
+    run_id: Optional[str] = None
+    run_step_position: Optional[int] = 0
+    bug_tracker_url: Optional[str] = None
+    status: Optional[str] = None
+    severity: Optional[str] = None
+    state: Optional[str] = None
+    conf_name: Optional[str] = None
+    comments: Optional[int] = 0
+    labels: Optional[List[Label]] = None
+    # ReadOnly: with defaults
+    lab_name: Optional[str] = None
+    numbering: Optional[int] = None
+    report_date: Optional[str] = None
+    sync_message: Optional[str] = None
+    sync_status: Optional[str] = None
+    test_suite_name: Optional[str] = None
+    update_date: Optional[str] = None
 
-    API_ENDPOINT = "lab"
-    ALLOWED_PARAMS = ["id", "name", "name_icontains", "branch_id", "parent_id"]
-    FIELDS_READ_ONLY = ['start_date']
-    
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]):
-        obj = super().from_dict(data)
+    API_ENDPOINT = "defect"
+    FIELDS_READ_ONLY = [
+        "lab_name", "numbering", "report_date", "sync_message", "sync_status", "test_suite_name",
+        "update_date",
+    ]
+    ALLOWED_PARAMS = [
+        "id", "branch", "user", "run", "lab", "report_date_gte", "report_date_lte",
+        "update_date_gt", "update_date_lte", "labels_name",
+    ]
 
-        # Process labels to list of names
-        labels_data = data.get("labels")
-        if labels_data and isinstance(labels_data, list):
-            obj.labels = [label.get("name") for label in labels_data]
-        else:
-            obj.labels = []
-        return obj
 
 @dataclass
 class Requirement(BaseModel):
-    id: int
+    """A requirement of a branch."""
+    # Mandatory: no default
     name: str
-    branch_id: int
+    branch_id: str
     # Optional: with default
+    id: Optional[str] = None
+    parent_id: Optional[str] = None
+    assign_user_id: Optional[str] = None
     description: Optional[str] = None
+    bug_tracker_url: Optional[str] = None
+    req_type: Optional[str] = None
     risk: Optional[str] = None
     priority: Optional[str] = None
-    req_type: Optional[str] = None
-    parent_id: Optional[str] = None
-    attachments: Optional[List[Dict[str, Any]]] = None
-    labels: Optional[List[str]] = None
-    bug_tracker_url: Optional[str] = None
-    # Readonly
+    attachments: Optional[List[Attachment]] = None
+    labels: Optional[List[Label]] = None
+    # ReadOnly: with defaults
+    full_name: Optional[str] = None
     total: Optional[int] = 0
     passed: Optional[int] = 0
     failed: Optional[int] = 0
     wontdo: Optional[int] = 0
     not_run: Optional[int] = 0
     blocked: Optional[int] = 0
-    full_name: Optional[str] = None
-    
-    API_ENDPOINT = "req"
-    ALLOWED_PARAMS = ["id", "name", "name_icontains", "branch_id", "parent_id", "risk", 'priority', 'req_type']
-    FIELDS_READ_ONLY = ['total', 'passed', 'failed', 'wontdo', 'not_run', 'blocked', 'full_name', 'bug_tracker_url']
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]):
-        obj = super().from_dict(data)
-        if obj.attachments:
-            obj.attachments = [
-                {k: attach.get(k) for k in ("filename", "url")}
-                for attach in obj.attachments
-            ]
+    defects: Optional[int] = 0
+    update_date: Optional[str] = None
+    update_user_id: Optional[str] = None
+    resource_uri: Optional[str] = None
 
-        # Process labels to list of names
-        labels_data = data.get("labels")
-        if labels_data and isinstance(labels_data, list):
-            obj.labels = [label.get("name") for label in labels_data]
-        else:
-            obj.labels = []
-        return obj
+    API_ENDPOINT = "req"
+    FIELDS_READ_ONLY = [
+        "full_name", "total", "passed", "failed", "wontdo", "not_run", "blocked", "defects",
+        "update_date", "update_user_id", "resource_uri",
+    ]
+    ALLOWED_PARAMS = ["id", "branch", "parent", "name", "name__contains"]
+
 
 @dataclass
-class Defect(BaseModel):
-    id: str
+class Suite(BaseModel):
+    """A suite of a branch."""
+    # Mandatory: no default
+    name: str
     branch_id: str
-    user_id: str
-    summary: str
     # Optional: with default
-    lab_id: Optional[str] = None
-    run_id: Optional[str] = None
-    run_step_position: Optional[int] = 0
-    
-    severity: Optional[str] = None
-    status: Optional[str] = None
-    conf_name: Optional[str] = None
-    state: Optional[str] = None
+    id: Optional[str] = None
+    parent_id: Optional[str] = None
     description: Optional[str] = None
-    bug_tracker_url: Optional[str] = None
-    attachments: Optional[List[Dict[str, Any]]] = None
-    labels: Optional[List[str]] = None
-    # Readonly
-    test_id: Optional[str] = None
+    preconditions: Optional[str] = None
+    # ReadOnly: with defaults
+    full_path: Optional[str] = None
+    level: Optional[int] = None
+    create_date: Optional[str] = None
+    resource_uri: Optional[str] = None
 
-    API_ENDPOINT = "defect"
-    ALLOWED_PARAMS = ["id", "summary", "status","state", "project_id", "branch_id", "lab_id", 
-                    "run_id", "test_id", "user_id", "report_date_gte", "report_date_lte"]
-    FIELDS_READ_ONLY = ["project_id", "branch_id", "test_id"]
+    API_ENDPOINT = "suite"
+    FIELDS_READ_ONLY = ["full_path", "level", "create_date", "resource_uri"]
+    ALLOWED_PARAMS = ["id", "branch", "parent"]
+
+
+@dataclass
+class Lab(BaseModel):
+    """A lab of a branch."""
+    # Mandatory: no default
+    name: str
+    branch_id: str
+    # Optional: with default
+    id: Optional[str] = None
+    parent_id: Optional[str] = None
+    instructions: Optional[str] = None
+    product_version: Optional[str] = None
+    # ReadOnly: with defaults
+    archived: Optional[bool] = False
+    due_date: Optional[str] = None
+    full_name: Optional[str] = None
+    create_date: Optional[str] = None
+    settings: Optional[Dict[str, Any]] = None
+    data: Optional[Dict[str, Any]] = None
+    resource_uri: Optional[str] = None
+
+    API_ENDPOINT = "lab"
+    FIELDS_READ_ONLY = [
+        "archived", "due_date", "full_name", "create_date", "settings", "data", "resource_uri",
+    ]
+    ALLOWED_PARAMS = ["id", "branch", "parent", "name", "name__contains"]
+
+
+@dataclass
+class LabSummary(BaseModel):
+    """The summary of a lab - the statistics of its testers."""
+    id: Optional[str] = None
+    name: Optional[str] = None
+    product_version: Optional[str] = None
+    testers: Optional[List[Tester]] = None
+
+    API_ENDPOINT = "lab_summary"
+
+
+@dataclass
+class Project(BaseModel):
+    """A project."""
+    # Mandatory: no default
+    id: int
+    name: str
+    # Optional: with default
+    description: Optional[str] = None
+    branchs: Optional[List[Dict[str, Any]]] = None
+
+    API_ENDPOINT = "project"
+    ALLOWED_PARAMS = ["name", "name_icontains"]
+
     @classmethod
     def from_dict(cls, data: Dict[str, Any]):
         obj = super().from_dict(data)
-        if obj.attachments:
-            obj.attachments = [
-                {k: attach.get(k) for k in ("filename", "url")}
-                for attach in obj.attachments
+        if obj.branchs:
+            obj.branchs = [
+                {k: branch.get(k) for k in ("id", "name")}
+                for branch in obj.branchs
             ]
-
-        # Process labels to list of names
-        labels_data = data.get("labels")
-        if labels_data and isinstance(labels_data, list):
-            obj.labels = [label.get("name") for label in labels_data]
-        else:
-            obj.labels = []
         return obj
+
+
+@dataclass
+class User(BaseModel):
+    """A user of a company."""
+    # Mandatory: no default
+    id: int
+    name: str
+    email: str
+
+    API_ENDPOINT = "user"
+    ALLOWED_PARAMS = ["name", "email"]
+
+
+@dataclass
+class Branch(BaseModel):
+    """A branch of a project."""
+    # Mandatory: no default
+    id: int
+    name: str
+    project_id: str
+    # Optional: with default
+    description: Optional[str] = None
+
+    API_ENDPOINT = "branch"
+    ALLOWED_PARAMS = ["name", "project_id"]

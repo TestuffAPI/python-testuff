@@ -1,14 +1,20 @@
+import os
 import unittest
-from python_testuff.client import TestuffClient
-from python_testuff.models import Test, User, Project, Suite, Branch, Run, Lab, Requirement, Defect
-from python_testuff.utils import generate_id
+from testuff.client import TestuffClient
+from testuff.models import Test, User, Project, Suite, Branch, Run, Lab, Requirement, Defect
+from testuff.utils import generate_id
 
 WRONG_ID = "WRONG_ID"
+
+EMAIL = os.environ.get("TESTUFF_EMAIL", "")
+PASSWORD = os.environ.get("TESTUFF_PASSWORD", "")
+SERVICE_URL = os.environ.get("TESTUFF_SERVICE_URL", "https://service2.testuff.com")
+
 
 class TestTestuffClient(unittest.TestCase):
 
     def setUp(self):
-        self.client = TestuffClient(email="EMAIL", password="PASSWORD", base_url="https://serviceX.testuff.com")
+        self.client = TestuffClient(email=EMAIL, password=PASSWORD, base_url=SERVICE_URL)
 
     def _test_first_obj(self, cls):
         objs = self.client.get(cls)
@@ -77,6 +83,7 @@ class TestTestuffClient(unittest.TestCase):
         obj = self.client.get_by_id(cls, id)
         self.assertEqual(obj, None)
 
+    @unittest.skipUnless(EMAIL and PASSWORD, "no credentials for the server of Testuff")
     def test_add_automation(self):
         branch = self._test_first_obj(Branch)
         token = "invalid"
