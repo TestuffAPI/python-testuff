@@ -75,6 +75,82 @@ curl -u 'your@email.com:your_password' \
 </code>
 </pre>
 
+<h3>The response</h3>
+<p>All the responses are JSON:</p>
+<pre>
+<code>
+{
+  "meta": {
+    "limit": 30,
+    "offset": 0,
+    "next": null,
+    "previous": null,
+    "total_count": 1
+  },
+  "objects": [
+    {
+      "id": "00007d226b156d682184521a499a2163",
+      "summary": "Verify login with valid credentials",
+      "suite_id": "32772e705dfdfbaec65c70e6afde71cf",
+      "suite_name": "Authentication",
+      "branch_id": "23a97b231e0dba3c5842d66f8719d48b",
+      "preconditions": "User account exists and is active.",
+      "status": "approved",
+      "priority": 2,
+      "test_category": "Smoke",
+      "estimated_time": "00:01:00",
+      "actual_time": null,
+      "numbering": 1161,
+      "position_in_suite": 5,
+      "comments": 0,
+      "last_run_status": "not run",
+      "last_run_date": null,
+      "last_actual_time": null,
+      "last_run_user_id": null,
+      "last_run_user_name": null,
+      "softlink_of_test_id": null,
+      "dependent_on_test_id": null,
+      "automation_id": "32lfn6d7zynzhxcm3cifohru5nj6gt7c",
+      "rtl": false,
+      "create_date": "2026-12-18T08:12:03",
+      "create_user_id": "xx7aqgr4x5j5qcvhoiq5p73gesx7zzol",
+      "create_user_name": "Joe Smith",
+      "update_date": "2026-12-18T08:12:03",
+      "update_user_id": "xx7aqgr4x5j5qcvhoiq5p73gesx7zzol",
+      "update_user_name": "Joe Smith",
+      "resource_uri": "/api/v0/test/00007d226b156d682184521a499a2163/",
+      "labels": [
+        {
+          "id": "l1a2b3c4d5e6f7g8h9i0",
+          "name": "smoke"
+        }
+      ],
+      "steps": [
+        {
+          "id": "vol3f3qxyyuas2xhxd6w7ukemp25rpmb",
+          "position": 1,
+          "description": "Enter valid email and password, then click Login.",
+          "expected": "User is redirected to the dashboard.",
+          "test_id": "00007d226b156d682184521a499a2163"
+        }
+      ],
+      "attachments": [
+        {
+          "id": "7jqfaijzbev7hkqdeeereqn2jrvnezqu",
+          "name": "screenshot.png",
+          "url": "https://service2.testuff.com/attachments/screenshot.png"
+        }
+      ],
+      "customFields": {
+        "environment": "staging",
+        "browser_version": "131"
+      }
+    }
+  ]
+}
+</code>
+</pre>
+
 <h2>Additional Resources</h2>
 <ul>
   <li><a href="https://github.com/TestuffAPI/python-testuff?tab=readme-ov-file" target="_blank">Python SDK on GitHub</a></li>
